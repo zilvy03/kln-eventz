@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Download, Plus, Trash2, X } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { api } from '@/services/api'
-import { facultyScoped } from '@/utils/workflow'
+import { facultyScoped, wantsPublicPost } from '@/utils/workflow'
 import { Badge, Button, Card, Dialog, EmptyState, LinkButton, Notice, PageHeader, SelectField, Stat, Tabs, TextArea, TextField } from '@/components/common/ui'
 import { DataTable, SocietyLogo, useToast } from '@/components/common/misc'
 import { CATEGORIES, FACULTIES } from '@/data/constants'
@@ -16,7 +16,7 @@ const run = async (toast: (m: string, t?: 'ok' | 'err') => void, fn: () => Promi
 export function AdminOverview() {
   const { db } = useAuth()
   const pendingSoc = db.societies.filter((s) => s.status === 'PENDING' || s.status === 'INFO_REQUESTED').length
-  const toPublish = db.requests.filter((r) => r.status === 'APPROVED').length
+  const toPublish = db.requests.filter((r) => r.status === 'APPROVED' && wantsPublicPost(r.form)).length
   const repl = db.societies.flatMap((s) => s.representatives).filter((r) => r.status === 'REPLACEMENT_REQUESTED').length
   const todo = [
     pendingSoc && { t: `${pendingSoc} society registration${pendingSoc > 1 ? 's' : ''} awaiting verification`, to: '/dashboard/admin/societies?status=pending' },
@@ -117,7 +117,7 @@ export function AdminUsers({ officersOnly }: { officersOnly?: boolean }) {
   const [add, setAdd] = useState(false); const [f, setF] = useState({ name: '', email: '', officerRole: 'ASSISTANT_ADVISOR' as OfficerRoleId, faculty: FACULTIES[0], venueId: '', appointmentYear: todayColombo().slice(0, 4) })
   const rows = db.users.filter((u) => (officersOnly ? u.role === 'officer' || u.role === 'director' : true))
   return (
-    <div><PageHeader title={officersOnly ? 'Approval officers' : 'User management'} subtitle={officersOnly ? 'Officers who review applications in the approval workflow.' : 'All accounts. Suspending an account blocks sign-in.'} actions={officersOnly && <Button variant="maroon" onClick={() => setAdd(true)}><Plus className="size-4" />Register staff</Button>} />
+    <div><PageHeader title={officersOnly ? 'Approval officers' : 'User management'} subtitle={officersOnly ? 'Register one or more Assistant Student Advisors per faculty and Venue Officers per managed venue.' : 'All accounts. Suspending an account blocks sign-in.'} actions={officersOnly && <Button variant="maroon" onClick={() => setAdd(true)}><Plus className="size-4" />Register staff</Button>} />
       <DataTable caption="Users" rows={rows} rowKey={(u) => u.id} cols={[
         { key: 'n', header: 'Name', primary: true, render: (u) => <div><b>{u.name}</b><span className="block text-xs text-ink-2">{u.email}</span></div> },
         { key: 'r', header: 'Role', render: (u) => (u.officerRole ? db.officerRoles.find((r) => r.id === u.officerRole)?.label : u.role === 'society' ? `Representative · ${u.position}` : u.role) },
@@ -125,7 +125,7 @@ export function AdminUsers({ officersOnly }: { officersOnly?: boolean }) {
         { key: 'year', header: 'Year', render: (u) => u.appointmentYear ?? '—' },
         { key: 's', header: 'Status', render: (u) => <Badge tone={u.status === 'active' ? 'ok' : u.status === 'pending' ? 'warn' : 'err'}>{u.status}</Badge> },
         { key: 'a', header: '', render: (u) => u.role === 'admin' ? null : u.status === 'suspended' ? <Button size="sm" variant="light" onClick={() => run(toast, () => api.admin.setUserStatus(u.id, 'active'), 'Account reactivated.')}>Reactivate</Button> : <Button size="sm" variant="light" onClick={() => run(toast, () => api.admin.setUserStatus(u.id, 'suspended'), 'Account suspended.')}>Suspend</Button> }]} />
-      <Dialog open={add} onClose={() => setAdd(false)} title="Annual staff registration" footer={<><Button variant="ghost" onClick={() => setAdd(false)}>Cancel</Button><Button variant="maroon" disabled={!f.name || !f.email} onClick={() => run(toast, async () => { if (!user) return; await api.admin.registerStaff(user.id, { id: uid('o'), name: f.name, email: f.email, role: f.officerRole === 'DIRECTOR' ? 'director' : 'officer', officerRole: f.officerRole, faculty: facultyScoped(f.officerRole) ? f.faculty : undefined, venueId: f.officerRole === 'VENUE_OFFICER' ? f.venueId || db.venues.find((venue) => venue.managed)?.id : undefined, appointmentYear: f.appointmentYear, status: 'active' }); setAdd(false) }, 'Staff registration saved.')}>Add</Button></>}>
+      <Dialog open={add} onClose={() => setAdd(false)} title="Annual staff registration" footer={<><Button variant="ghost" onClick={() => setAdd(false)}>Cancel</Button><Button variant="maroon" disabled={!f.name || !f.email} onClick={() => run(toast, async () => { if (!user) return; await api.admin.registerStaff(user.id, { id: uid('o'), name: f.name, email: f.email, role: f.officerRole === 'DIRECTOR' ? 'director' : 'officer', officerRole: f.officerRole, faculty: facultyScoped(f.officerRole) ? f.faculty : undefined, venueId: f.officerRole === 'VENUE_OFFICER' ? f.venueId || db.venues.find((venue) => venue.managed)?.id : undefined, appointmentYear: f.appointmentYear, status: 'active' }); setF({ ...f, name: '', email: '' }); setAdd(false) }, 'Staff registration saved.')}>Add</Button></>}>
         <div className="space-y-4"><TextField label="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
           <SelectField label="Approval role" value={f.officerRole} onChange={(e) => setF({ ...f, officerRole: e.target.value as OfficerRoleId })}>{db.officerRoles.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</SelectField>
           {facultyScoped(f.officerRole) && <SelectField label="Faculty" value={f.faculty} onChange={(e) => setF({ ...f, faculty: e.target.value })}>{FACULTIES.map((x) => <option key={x}>{x}</option>)}</SelectField>}
@@ -195,7 +195,7 @@ export function AdminEvents() {
   const [tab, setTab] = useState<'ready' | 'published' | 'cancel' | 'archive'>('ready')
   const [cancel, setCancel] = useState<string | null>(null); const [reason, setReason] = useState('')
   if (!user) return null
-  const ready = db.requests.filter((r) => r.status === 'APPROVED')
+  const ready = db.requests.filter((r) => r.status === 'APPROVED' && wantsPublicPost(r.form))
   const published = db.events.filter((e) => e.published)
   const cancels = db.requests.filter((r) => r.cancelRequested)
   const archive = [...db.events.filter((e) => !e.published), ...[]]

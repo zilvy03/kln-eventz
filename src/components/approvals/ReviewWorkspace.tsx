@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, MessageSquareWarning, ShieldCheck, ThumbsUp, XCircle, AlertTriangle } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { api, venueState } from '@/services/api'
-import { isAssignedTo } from '@/utils/workflow'
+import { correctionReviewer, isAssignedTo, wantsPublicPost } from '@/utils/workflow'
 import { Button, Card, Dialog, EmptyState, LinkButton, Notice, StatusBadge, TextArea } from '@/components/common/ui'
 import { ApplicationTabs } from './RequestSummary'
 import { Timeline } from './Timeline'
@@ -26,6 +26,10 @@ export function ReviewWorkspace({ backTo }: { backTo: string }) {
   if (!req || req.status === 'DRAFT') return <EmptyState icon="" title="Application not found" action={<LinkButton to={backTo}>Back</LinkButton>} />
   const society = db.societies.find((s) => s.id === req.societyId)
   const assigned = isAssignedTo(user, req, society)
+  if (user.officerRole === 'ASSISTANT_ADVISOR' && !assigned && req.stages.some((stage) => {
+    const reviewer = correctionReviewer(stage)
+    return reviewer && reviewer !== user.id
+  })) return <EmptyState icon="" title="Application not found" action={<LinkButton to={backTo}>Back</LinkButton>} />
   const isDirector = user.role === 'director'
   const stage = req.stages[req.currentStage]
   const outstanding = req.stages.filter((s) => s.applicable && s.roleId !== 'DIRECTOR' && s.status !== 'RECOMMENDED')
@@ -56,7 +60,7 @@ export function ReviewWorkspace({ backTo }: { backTo: string }) {
             <ul className="space-y-2 text-sm">
               {req.stages.filter((s) => s.applicable && s.roleId !== 'DIRECTOR').map((s) => <li key={s.id} className="flex items-center gap-2">{s.status === 'RECOMMENDED' ? <CheckCircle2 className="size-4 text-ok" /> : <AlertTriangle className="size-4 text-warn" />}{s.label}: <b>{s.status === 'RECOMMENDED' ? 'Recommended' : 'Outstanding'}</b></li>)}
               <li className="flex items-center gap-2">{vs ? (vs.state === 'AVAILABLE' || vs.state === 'PENDING' ? <CheckCircle2 className="size-4 text-ok" /> : <AlertTriangle className="size-4 text-err" />) : <ShieldCheck className="size-4 text-ink-2" />}Venue: <b>{vs ? ({ AVAILABLE: 'Available for final reservation', PENDING: 'Available (own pending request)', CONFIRMED: 'Conflict with a confirmed reservation', MAINTENANCE: 'Under maintenance', UNAVAILABLE: 'Unavailable' } as const)[vs.state] : 'External venue — not checked'}</b></li>
-              <li className="flex items-center gap-2">{req.form.poster ? <CheckCircle2 className="size-4 text-ok" /> : <AlertTriangle className="size-4 text-warn" />}Public listing: <b>{req.form.poster && req.form.publicDescription ? 'Complete (poster + description)' : 'Incomplete — cannot be published until completed'}</b></li>
+              {wantsPublicPost(req.form) && <li className="flex items-center gap-2">{req.form.poster ? <CheckCircle2 className="size-4 text-ok" /> : <AlertTriangle className="size-4 text-warn" />}Public listing: <b>{req.form.poster && req.form.publicDescription ? 'Complete (poster + description)' : 'Incomplete — cannot be published until completed'}</b></li>}
             </ul></Card>}
           <ApplicationTabs req={req} societyName={society?.name} />
         </div>

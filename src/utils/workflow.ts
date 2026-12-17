@@ -59,6 +59,7 @@ export function isMaterialChange(prev: Material | undefined, next: RequestForm) 
 }
 
 export function isAssignedTo(user: User, req: EventRequest, society: Society | undefined) {
+  if (user.status !== 'active') return false
   if (user.role === 'director') {
     const st = req.stages[req.currentStage]
     return !!st && st.roleId === 'DIRECTOR' && (req.status === 'SUBMITTED' || req.status === 'UNDER_REVIEW')
@@ -68,7 +69,18 @@ export function isAssignedTo(user: User, req: EventRequest, society: Society | u
   const st = req.stages[req.currentStage]
   if (!st || !st.applicable || st.status !== 'PENDING') return false
   if (st.roleId !== user.officerRole) return false
+  const reviewer = correctionReviewer(st)
+  if (reviewer && reviewer !== user.id) return false
   return matchesOfficerScope(user, req, society)
+}
+
+export function correctionReviewer(stage: StageInstance) {
+  if (stage.roleId !== 'ASSISTANT_ADVISOR') return undefined
+  return stage.correctionReviewerId ?? (['PENDING', 'CHANGES_REQUESTED'].includes(stage.status) ? stage.decidedBy : undefined)
+}
+
+export function wantsPublicPost(form: RequestForm) {
+  return !!form.merchandise || form.wantsPublicPost !== false
 }
 
 export function facultyScoped(role?: User['officerRole']) {

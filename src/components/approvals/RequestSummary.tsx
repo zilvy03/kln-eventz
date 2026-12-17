@@ -5,6 +5,7 @@ import { TICKET_FORMAT_LABELS } from '@/data/constants'
 import { useDB } from '@/services/store'
 import { Dialog, Card, Badge } from '@/components/common/ui'
 import { formatDate, formatTime } from '@/utils/date'
+import { wantsPublicPost } from '@/utils/workflow'
 
 const Row = ({ k, v }: { k: string; v?: React.ReactNode }) => (
   <div className="grid gap-1 py-2.5 text-sm sm:grid-cols-[200px_1fr] sm:gap-6"><dt className="text-ink-2">{k}</dt><dd className="min-w-0 break-words">{v || <span className="text-ink-2">—</span>}</dd></div>
@@ -98,7 +99,7 @@ export function ApplicationTabs({ req, societyName }: { req: EventRequest; socie
         })}</div>
       </Card>}
       <Card title="Supporting documents"><DocumentList f={req.form} /></Card>
-      <Card title="Public listing & poster" action={<Badge tone="info">Public view</Badge>}><PublicListingPreview f={req.form} /></Card>
+      {wantsPublicPost(req.form) && <Card title="Public listing & poster" action={<Badge tone="info">Public view</Badge>}><PublicListingPreview f={req.form} /></Card>}
     </div>
   )
 }

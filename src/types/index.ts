@@ -198,6 +198,7 @@ export interface RequestForm {
   documents: FormDocument[]
   treasurerLetter?: FormDocument
   // Public info
+  wantsPublicPost?: boolean
   publicTitle: string
   publicDescription: string
   publicCategory: string
@@ -219,6 +220,7 @@ export interface StageInstance {
   applicable: boolean
   reason?: string
   status: StageStatus
+  correctionReviewerId?: string
   decidedBy?: string
   decidedByName?: string
   decidedAt?: string

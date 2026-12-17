@@ -4,10 +4,10 @@
  * role scoping) MUST be re-enforced server-side. Frontend checks are not security.
  */
 import type {
-  DB, Representative, VenueReport, PaymentTerms, EventRequest, ListingCopy, OfficerRoleId, Order, PublicEvent, RequestForm, Society, User, Venue, VenueInventory, WorkflowTemplate, Reservation,
+  DB, Representative, VenueReport, PaymentTerms, EventRequest, ListingCopy, Order, PublicEvent, RequestForm, Society, User, Venue, VenueInventory, WorkflowTemplate, Reservation,
 } from '@/types'
 import { getDB, mutate, setSession } from './store'
-import { buildStages, isAssignedTo, isMaterialChange, materialSnapshot, matchesOfficerScope, nextWaitingIndex } from '@/utils/workflow'
+import { buildStages, correctionReviewer, isAssignedTo, isMaterialChange, materialSnapshot, matchesOfficerScope, nextWaitingIndex, wantsPublicPost } from '@/utils/workflow'
 import { FACULTIES } from '@/data/constants'
 import { diffDays, nowIso, timesOverlap, todayColombo, formatDate } from '@/utils/date'
 import { uid } from '@/utils/cn'
@@ -26,9 +26,9 @@ const email = (d: DB, to: string, subject: string, body: string) => {
 const audit = (d: DB, actor: string, action: string, target: string) => d.audit.unshift({ id: uid('a'), at: nowIso(), actor, action, target })
 const adminIds = (d: DB) => d.users.filter((u) => u.role === 'admin').map((u) => u.id)
 const societyUserIds = (d: DB, societyId: string) => d.users.filter((u) => u.societyId === societyId && u.status === 'active').map((u) => u.id)
-function officersFor(d: DB, roleId: OfficerRoleId, req: EventRequest) {
+function officersFor(d: DB, req: EventRequest) {
   const soc = d.societies.find((s) => s.id === req.societyId)
-  return d.users.filter((u) => (roleId === 'DIRECTOR' ? u.role === 'director' : u.officerRole === roleId && matchesOfficerScope(u, req, soc)) && u.status === 'active').map((u) => u.id)
+  return d.users.filter((u) => isAssignedTo(u, req, soc)).map((u) => u.id)
 }
 const getUser = (d: DB, id: string) => { const u = d.users.find((x) => x.id === id); if (!u) throw new ApiError('Unknown user'); return u }
 function getReq(d: DB, id: string) { const r = d.requests.find((x) => x.id === id); if (!r) throw new ApiError('Request not found'); return r }
@@ -221,13 +221,26 @@ export const api = {
       const resubmit = r.status === 'CHANGES_REQUESTED'
       if (resubmit) r.version += 1
       if (!resubmit || isMaterialChange(r.lastSubmittedForm, r.form)) {
+        const previousStages = r.stages
         r.academicSupervisor = undefined
         r.stages = buildStages(d.workflow, r.form, venue, society, r.version)
+        if (resubmit) {
+          for (const stage of r.stages.filter((entry) => entry.roleId === 'ASSISTANT_ADVISOR')) {
+            const stageKey = stage.id.slice(0, stage.id.lastIndexOf('_'))
+            const previous = previousStages.find((entry) => entry.id.slice(0, entry.id.lastIndexOf('_')) === stageKey)
+            const reviewer = previous && correctionReviewer(previous)
+            const advisor = reviewer && d.users.find((entry) => entry.id === reviewer)
+            if (advisor && matchesOfficerScope(advisor, r, society)) {
+              stage.correctionReviewerId = advisor.id
+              stage.comment = previous?.comment
+            }
+          }
+        }
         r.currentStage = r.stages.findIndex((s) => s.applicable && s.status === 'PENDING')
         if (resubmit) r.history.push({ at: nowIso(), actor: 'system', action: 'Material change detected — all approval stages restarted', version: r.version })
       } else {
         const i = r.correctionFromStage ?? r.stages.findIndex((s) => s.status === 'CHANGES_REQUESTED')
-        r.stages[i].status = 'PENDING'; r.stages[i].comment = r.stages[i].comment; r.currentStage = i
+        r.stages[i].status = 'PENDING'; r.currentStage = i
       }
       r.status = 'SUBMITTED'; r.submittedAt = r.submittedAt ?? nowIso(); r.updatedAt = nowIso(); r.lastSubmittedForm = materialSnapshot(r.form); r.correctionFromStage = undefined
       r.history.push({ at: nowIso(), actor: u.name, action: resubmit ? 'Resubmitted after corrections' : 'Submitted application', version: r.version })
@@ -237,7 +250,7 @@ export const api = {
         r.reservation = 'PENDING'
       }
       const st = r.stages[r.currentStage]
-      note(d, officersFor(d, st.roleId, r), 'ASSIGNMENT', 'New approval assignment', `“${r.form.title}” is awaiting your review.`, `/dashboard/${st.roleId === 'DIRECTOR' ? 'director' : 'officer'}/requests/${r.id}`)
+      note(d, officersFor(d, r), 'ASSIGNMENT', 'New approval assignment', `“${r.form.title}” is awaiting your review.`, `/dashboard/${st.roleId === 'DIRECTOR' ? 'director' : 'officer'}/requests/${r.id}`)
       note(d, societyUserIds(d, r.societyId), 'SUBMITTED', 'Event request submitted', `“${r.form.title}” (${r.id}) was submitted and is with ${st.label}.`, `/dashboard/society/requests/${r.id}/tracking`)
       audit(d, u.name, resubmit ? 'Resubmitted request' : 'Submitted request', r.id)
       return r.id
@@ -258,6 +271,7 @@ export const api = {
         st.status = 'REJECTED'; r.status = 'REJECTED'; act('Rejected'); releaseRes(d, r)
         note(d, socUsers, 'REJECTED', 'Event request rejected', `“${r.form.title}” was rejected at ${st.label}.`, `/dashboard/society/requests/${r.id}/tracking`)
       } else if (decision === 'CHANGES') {
+        if (st.roleId === 'ASSISTANT_ADVISOR') st.correctionReviewerId = u.id
         st.status = 'CHANGES_REQUESTED'; r.status = 'CHANGES_REQUESTED'; r.correctionFromStage = r.currentStage; act('Requested corrections')
         note(d, socUsers, 'CORRECTIONS', 'Corrections requested', `${st.label} requested changes to “${r.form.title}”.`, `/dashboard/society/requests/${r.id}/tracking`)
       } else if (!isDirector) {
@@ -266,7 +280,7 @@ export const api = {
         if (next < 0) throw new ApiError('Workflow misconfigured: no following stage.')
         r.stages[next].status = 'PENDING'; r.currentStage = next; r.status = 'UNDER_REVIEW'
         const ns = r.stages[next]
-        note(d, officersFor(d, ns.roleId, r), 'ASSIGNMENT', 'New approval assignment', `“${r.form.title}” is awaiting your review.`, `/dashboard/${ns.roleId === 'DIRECTOR' ? 'director' : 'officer'}/requests/${r.id}`)
+        note(d, officersFor(d, r), 'ASSIGNMENT', 'New approval assignment', `“${r.form.title}” is awaiting your review.`, `/dashboard/${ns.roleId === 'DIRECTOR' ? 'director' : 'officer'}/requests/${r.id}`)
         note(d, socUsers, 'STAGE', 'Approval stage completed', `${st.label} recommended “${r.form.title}”. Now with ${ns.label}.`, `/dashboard/society/requests/${r.id}/tracking`)
       } else {
         // Director final approval — blocked unless every applicable earlier stage is recommended.
@@ -284,8 +298,10 @@ export const api = {
         st.status = 'APPROVED'; r.status = 'APPROVED'; r.finalApprovedAt = nowIso(); act('Final approval granted')
         note(d, socUsers, 'APPROVED', 'Final approval received', `“${r.form.title}” has been approved by the Director.`, `/dashboard/society/requests/${r.id}/tracking`)
         if (venue?.managed) note(d, socUsers, 'VENUE', 'Venue reservation confirmed', `${venue.name} is reserved on ${formatDate(r.form.date)}.`, `/dashboard/society/venues`)
-        socUsers.forEach((id) => email(d, getUser(d, id).email, 'Approved listing ready to publish', `The Director approved “${r.form.title}”. Sign in and open Approved & published to publish it.`))
-        note(d, socUsers, 'READY', 'Approved listing ready to publish', `You can now publish “${r.form.title}”.`, '/dashboard/society/published')
+        if (wantsPublicPost(r.form)) {
+          socUsers.forEach((id) => email(d, getUser(d, id).email, 'Approved listing ready to publish', `The Director approved “${r.form.title}”. Sign in and open Approved & published to publish it.`))
+          note(d, socUsers, 'READY', 'Approved listing ready to publish', `You can now publish “${r.form.title}”.`, '/dashboard/society/published')
+        }
       }
       r.updatedAt = nowIso(); audit(d, u.name, `${st.label}: ${decision}`, r.id)
     }), 450),
@@ -330,6 +346,7 @@ export const api = {
       assertSocietyAccess(d, user, r)
       if (user.status !== 'active' || r.status !== 'APPROVED' || r.publication === 'UNPUBLISHED_BY_ADMIN' || r.cancelRequested) throw new ApiError('This listing is unavailable for publication.')
       const f = r.form
+      if (!wantsPublicPost(f)) throw new ApiError('This event was submitted without a public post.')
       if (copy) applyListingCopy(f, copy)
       const missing = [!f.publicTitle && 'public title', !f.publicDescription && 'public description', !f.publicCategory && 'category', !f.poster && 'event poster'].filter(Boolean)
       if (missing.length) throw new ApiError(`Publication requirements not met: missing ${missing.join(', ')}.`)
@@ -486,11 +503,11 @@ function applyListingCopy(form: RequestForm, { publicTitle, publicDescription, p
 }
 
 function checkStaffAssignment(d: DB, appointment: User, existingId?: string) {
+  if (appointment.officerRole === 'ASSISTANT_ADVISOR' || appointment.officerRole === 'VENUE_OFFICER') return
   if (!appointment.faculty && !appointment.venueId) return
-  const filled = d.users.filter((user) => user.id !== existingId && user.status === 'active' &&
-    user.officerRole === appointment.officerRole && user.faculty === appointment.faculty && user.venueId === appointment.venueId).length
-  const limit = appointment.officerRole === 'ASSISTANT_ADVISOR' ? 2 : 1
-  if (filled >= limit) throw new ApiError('All positions in this assignment are filled. Renew a staff member using their existing email or suspend the outgoing account first.')
+  const filled = d.users.some((user) => user.id !== existingId && user.status === 'active' &&
+    user.officerRole === appointment.officerRole && user.faculty === appointment.faculty && user.venueId === appointment.venueId)
+  if (filled) throw new ApiError('All positions in this assignment are filled. Renew a staff member using their existing email or suspend the outgoing account first.')
 }
 
 function provisionRepresentative(d: DB, society: Society, representative: Representative, id: string) {

@@ -9,7 +9,7 @@ import { DataTable, SocietyLogo, useToast } from '@/components/common/misc'
 import { ProgressBar, Timeline } from '@/components/approvals/Timeline'
 import { MonthGrid } from '@/components/calendar/MonthGrid'
 import { downloadPermissionRecord } from '@/components/dashboard/shared'
-import { currentStageLabel } from '@/utils/workflow'
+import { currentStageLabel, wantsPublicPost } from '@/utils/workflow'
 import { formatDate, formatDateTime, parts, relativeTime, todayColombo, toIso, daysInMonth, formatTime, monthName } from '@/utils/date'
 import { cn } from '@/utils/cn'
 import { compress } from '@/utils/image'
@@ -127,7 +127,7 @@ export function TrackingDetail() {
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border border-line bg-white p-4"><p className="eyebrow">Currently with</p><p className="mt-1 font-medium">{r.status === 'DRAFT' ? 'Not submitted' : currentStageLabel(r)}</p></div>
         <div className="rounded-lg border border-line bg-white p-4"><p className="eyebrow">Venue reservation</p><p className="mt-1 font-medium capitalize">{r.reservation.toLowerCase().replace('none', 'not applicable')}</p></div>
-        <div className="rounded-lg border border-line bg-white p-4"><p className="eyebrow">Publication</p><p className="mt-1 font-medium capitalize">{r.publication.toLowerCase().replace(/_/g, ' ')}</p></div>
+        <div className="rounded-lg border border-line bg-white p-4"><p className="eyebrow">Publication</p><p className="mt-1 font-medium capitalize">{wantsPublicPost(r.form) ? r.publication.toLowerCase().replace(/_/g, ' ') : 'Private event'}</p></div>
       </div>
       {corr && <div className="mb-6"><Notice tone="warn" title={`${corr.label} requested corrections`}><p>{corr.comment}</p><LinkButton to={`/dashboard/society/requests/${r.id}/edit`} variant="maroon" size="sm" className="mt-3"><RotateCcw className="size-3.5" />Correct Application</LinkButton></Notice></div>}
       {r.status === 'REJECTED' && <div className="mb-6"><Notice tone="err" title="Request rejected">The workflow stopped at {stage?.label}.{stage?.comment ? ` “${stage.comment}”` : ''}</Notice></div>}
@@ -203,11 +203,11 @@ export function PublishedEvents() {
   })
   return (
     <div><PageHeader title="Approved & published" subtitle="Publish approved events and merchandise, and manage pickup for your orders." />
-      {waiting.length > 0 && <Card title="Approved listings" className="mb-6">
+      {waiting.length > 0 && <Card title="Approved applications" className="mb-6">
         <ul className="divide-y divide-line">{waiting.map((request) => <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div><p className="font-semibold">{request.form.publicTitle || request.form.title}</p><p className="text-sm text-ink-2">{request.form.merchandise ? 'Merchandise' : 'Event'} · {request.id}</p></div>
+          <div><p className="font-semibold">{(wantsPublicPost(request.form) && request.form.publicTitle) || request.form.title}</p><p className="text-sm text-ink-2">{request.form.merchandise ? 'Merchandise' : 'Event'} · {request.id}</p></div>
           {request.publication === 'UNPUBLISHED_BY_ADMIN' ? <Badge>Unpublished by admin</Badge> : request.cancelRequested ? <Badge>Cancellation requested</Badge> :
-            <Button size="sm" variant="maroon" disabled={!!busy} onClick={() => setEditing(request)}>Edit & publish</Button>}
+            wantsPublicPost(request.form) ? <Button size="sm" variant="maroon" disabled={!!busy} onClick={() => setEditing(request)}>Edit & publish</Button> : <Badge>Private event</Badge>}
         </li>)}</ul>
       </Card>}
       {orders.length > 0 && <Card title="Merchandise pickups" className="mb-6">

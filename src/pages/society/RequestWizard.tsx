@@ -51,12 +51,13 @@ const schema = z.object({
   guestDetails: z.string(),
   documents: z.array(z.any()),
   treasurerLetter: z.object({ name: z.string(), size: z.number(), kind: z.string(), dataUrl: z.string().optional() }).optional(),
-  publicTitle: z.string().min(3, 'Enter the public event title'),
-  publicDescription: z.string().min(30, 'Public description needs at least 30 characters'),
-  publicCategory: z.string().min(1, 'Select a category'),
+  wantsPublicPost: z.boolean().optional(),
+  publicTitle: z.string(),
+  publicDescription: z.string(),
+  publicCategory: z.string(),
   publicContact: z.string(),
-  registrationUrl: z.union([z.literal(''), z.string().url('Enter a valid URL (https://…)')]),
-  ticketUrl: z.union([z.literal(''), z.string().url('Enter a valid URL (https://…)')]),
+  registrationUrl: z.string(),
+  ticketUrl: z.string(),
   admissionDetails: z.string(),
   poster: z.any().nullable().optional(),
   declaration: z.boolean(),
@@ -106,9 +107,9 @@ export default function RequestWizard() {
   const top = useRef<HTMLDivElement>(null)
 
   const defaults = useMemo<RequestForm>(() => {
-    if (existing) return { ...existing.form, ticketFormat: existing.form.ticketFormat ?? 'ELECTRONIC', faculty: existing.form.faculty ?? society?.faculty ?? '', allowOutside: existing.form.allowOutside ?? true, publicCategory: existing.form.publicCategory || suggestedCategory(existing.form.eventType, db.categories) }
+    if (existing) return { ...existing.form, wantsPublicPost: existing.form.wantsPublicPost ?? true, ticketFormat: existing.form.ticketFormat ?? 'ELECTRONIC', faculty: existing.form.faculty ?? society?.faculty ?? '', allowOutside: existing.form.allowOutside ?? true, publicCategory: existing.form.publicCategory || suggestedCategory(existing.form.eventType, db.categories) }
     const rep = society?.representatives.find((r) => r.userId === user?.id)
-    return { ...blankForm(), faculty: society?.faculty ?? '', allowOutside: false, applicantName: user?.name.replace(/\s*\(.*\)/, '') ?? '', applicantRegNo: rep?.regNo ?? '', applicantEmail: user?.email ?? '', applicantPhone: rep?.phone ?? '', applicantPosition: user?.position ?? '', organizingBodies: society?.name ?? '', publicContact: society?.email ?? '' }
+    return { ...blankForm(), wantsPublicPost: false, faculty: society?.faculty ?? '', allowOutside: false, applicantName: user?.name.replace(/\s*\(.*\)/, '') ?? '', applicantRegNo: rep?.regNo ?? '', applicantEmail: user?.email ?? '', applicantPhone: rep?.phone ?? '', applicantPosition: user?.position ?? '', organizingBodies: society?.name ?? '', publicContact: society?.email ?? '' }
   }, [existing?.id]) // eslint-disable-line
   const f = useForm<RequestForm>({ resolver: zodResolver(schema) as any, defaultValues: defaults, mode: 'onTouched' })
   const { register, control, getValues, setValue, trigger, setError, clearErrors, formState: { errors } } = f
@@ -142,6 +143,14 @@ export default function RequestWizard() {
     }
     if (s === 4) {
       if (!v.documents.length) { setError('documents' as any, { message: 'Attach at least one supporting document', type: 'manual' }); ok = false }
+      if (v.wantsPublicPost) {
+        if (v.publicTitle.trim().length < 3) bad('publicTitle', 'Enter the public event title')
+        if (v.publicDescription.trim().length < 30) bad('publicDescription', 'Public description needs at least 30 characters')
+        if (!v.publicCategory) bad('publicCategory', 'Select a category')
+        for (const field of ['registrationUrl', 'ticketUrl'] as const) {
+          if (v[field] && !z.url().safeParse(v[field]).success) bad(field, 'Enter a valid URL (https://…)')
+        }
+      }
     }
     return ok
   }
@@ -303,7 +312,12 @@ export default function RequestWizard() {
             {e.documents?.message && <p role="alert" className="mt-2 text-xs font-medium text-err">{e.documents.message}</p>}
             {w.documents?.length > 0 && <ul className="mt-4 space-y-2">{w.documents.map((d, i) => <li key={i} className="flex items-center gap-3 rounded-md border border-line bg-white p-2.5 text-sm">{d.dataUrl && d.kind.startsWith('image/') ? <img src={d.dataUrl} alt="" className="size-10 rounded object-cover" /> : <span className="grid size-10 place-items-center rounded bg-bg-2"><FileText className="size-4 text-ink-2" /></span>}<span className="flex-1 truncate">{d.name}</span><span className="text-xs text-ink-2">{Math.ceil(d.size / 1024)} KB</span><button type="button" onClick={() => setValue('documents', w.documents.filter((_, j) => j !== i))} aria-label={`Remove ${d.name}`} className="grid size-8 place-items-center rounded-full hover:bg-bg-2"><X className="size-4" /></button></li>)}</ul>}
           </Card>
-          <Card title="Public event information (shown on the website after publication)"><div className="space-y-5">
+          <Card title="Public event post"><div className="space-y-5">
+            <Check label="Add a public event post" checked={!!w.wantsPublicPost} onChange={(event) => {
+              setValue('wantsPublicPost', event.target.checked, { shouldDirty: true })
+              clearErrors(FIELDS[4])
+            }} />
+            {w.wantsPublicPost && <>
             <div className="grid gap-6 sm:grid-cols-[200px_1fr]">
               <div><p className="mb-1.5 text-sm font-medium">Event poster <span className="font-normal text-ink-2">(needed before publication)</span></p>
                 <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-md border border-dashed border-ink/30 bg-white p-2 text-center text-xs text-ink-2 hover:border-maroon">{w.poster ? <img src={w.poster.dataUrl} alt="Poster preview" className="max-h-full max-w-full object-contain" /> : <><ImageIcon className="size-5" />Upload poster<br />(shown uncropped)</>}<input type="file" accept="image/*" className="sr-only" onChange={(x) => addPoster(x.target.files?.[0])} /></label>
@@ -314,11 +328,11 @@ export default function RequestWizard() {
             <TextArea label="Public description" required error={e.publicDescription?.message} {...register('publicDescription')} />
             <div className="grid gap-5 sm:grid-cols-2"><TextField label="Public contact (email or phone)" {...register('publicContact')} /><TextField label="Admission details" placeholder="e.g. Free entry" {...register('admissionDetails')} />
               <TextField label="External registration link" type="url" placeholder="https://" error={e.registrationUrl?.message} {...register('registrationUrl')} />{!(w.ticketed === 'YES' && w.ticketFormat === 'PRINTED') && <TextField label="External ticket link" type="url" placeholder="https://" error={e.ticketUrl?.message} {...register('ticketUrl')} />}</div>
-            <p className="text-xs text-ink-2">This public listing is stored separately from the internal application and is only published after final approval.</p></div></Card></>)}
+            <p className="text-xs text-ink-2">You can publish this post after the Director approves the event.</p></>}</div></Card></>)}
 
         {step === 5 && (<div className="space-y-6">
           <Card title="Review your application"><InternalApplication f={w} societyName={society.name} /></Card>
-          <Card title="Documents"><DocumentList f={w} /></Card><Card title="Public listing preview"><PublicListingPreview f={w} /></Card>
+          <Card title="Documents"><DocumentList f={w} /></Card>{w.wantsPublicPost && <Card title="Public listing preview"><PublicListingPreview f={w} /></Card>}
           {full.filter((m) => !m.includes('declaration')).length > 0 && <Notice tone="err" title="Resolve before submitting">{<ul className="list-disc pl-5">{full.filter((m) => !m.includes('declaration')).map((m) => <li key={m}>{m}</li>)}</ul>}</Notice>}
           <Card title="Declaration"><Check label="I declare that the information in this application is true and complete, and that I am authorized to submit it on behalf of my society. I understand that approval is sequential and final approval rests with the Director of Student Welfare." checked={!!w.declaration} onChange={(x) => setValue('declaration', x.target.checked, { shouldDirty: true })} /></Card></div>)}
 
