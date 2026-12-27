@@ -1,4 +1,49 @@
-node_modules
-backend/target/
-dist
-.env.local
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+/backend/src/main/resources/application-local.properties
+/backend/src/main/resources/application-local.yml
+/backend/src/main/resources/application-local.yaml
+
+# React, Vite, npm and TypeScript
+node_modules/
+/frontend/dist/
+/frontend/dist-ssr/
+/frontend/.vite/
+/frontend/coverage/
+*.tsbuildinfo
+
+# Spring Boot and Maven
+/backend/target/
+*.class
+
+# Local logs and JVM crash reports
+*.log
+*.log.*
+hs_err_pid*
+*.hprof
+
+# Local Docker Compose overrides
+/docker-compose.override.yml
+/docker-compose.override.yaml
+/compose.override.yml
+/compose.override.yaml
+
+# Editor and IDE workspace files
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.classpath
+.project
+.settings/
+*.swp
+*.swo
+
+# macOS and Windows
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini

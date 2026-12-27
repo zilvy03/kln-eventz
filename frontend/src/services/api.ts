@@ -327,10 +327,19 @@ export const api = {
       const post = d.events.find((event) => event.requestId === reqId && event.published && event.societyId === user.societyId)
       if (request.status === 'PUBLISHED' && !post) throw new ApiError('Published listing not found.')
       applyListingCopy(request.form, copy)
+      if (request.form.merchandise) {
+        if (copy.merchandiseQuestions) request.form.merchandise.questions = copy.merchandiseQuestions
+        request.form.merchandise.afterPurchaseDescription = copy.afterPurchaseDescription ?? ''
+        request.form.merchandise.afterPurchaseUrl = copy.afterPurchaseUrl ?? ''
+        request.form.merchandise.saleEndsAt = copy.saleEndsAt ? new Date(copy.saleEndsAt).toISOString() : undefined
+        request.form.merchandise.responsesEndAt = copy.responsesEndAt ? new Date(copy.responsesEndAt).toISOString() : undefined
+        request.form.merchandise.buyerEmailMessage = copy.buyerEmailMessage ?? ''
+      }
       if (post) {
         post.title = request.form.publicTitle
         post.description = request.form.publicDescription
         post.contact = request.form.publicContact || undefined
+        post.merchandise = request.form.merchandise
         if (copy.poster) {
           post.poster = copy.poster.dataUrl
           post.posterW = copy.poster.w
@@ -346,6 +355,14 @@ export const api = {
       assertSocietyAccess(d, user, r)
       if (user.status !== 'active' || r.status !== 'APPROVED' || r.publication === 'UNPUBLISHED_BY_ADMIN' || r.cancelRequested) throw new ApiError('This listing is unavailable for publication.')
       const f = r.form
+      if (f.merchandise) {
+        if (copy?.merchandiseQuestions) f.merchandise.questions = copy.merchandiseQuestions
+        f.merchandise.afterPurchaseDescription = copy?.afterPurchaseDescription ?? ''
+        f.merchandise.afterPurchaseUrl = copy?.afterPurchaseUrl ?? ''
+        f.merchandise.saleEndsAt = copy?.saleEndsAt ? new Date(copy.saleEndsAt).toISOString() : undefined
+        f.merchandise.responsesEndAt = copy?.responsesEndAt ? new Date(copy.responsesEndAt).toISOString() : undefined
+        f.merchandise.buyerEmailMessage = copy?.buyerEmailMessage ?? ''
+      }
       if (!wantsPublicPost(f)) throw new ApiError('This event was submitted without a public post.')
       if (copy) applyListingCopy(f, copy)
       const missing = [!f.publicTitle && 'public title', !f.publicDescription && 'public description', !f.publicCategory && 'category', !f.poster && 'event poster'].filter(Boolean)
@@ -420,6 +437,15 @@ export const api = {
   },
 
   checkout: {
+    notifyBuyers: (userId: string, listingId: string, message: string) => run(() => mutate((d) => {
+      const user = getUser(d, userId)
+      const listing = d.events.find((event) => event.id === listingId && event.merchandise)
+      if (!listing || user.role !== 'society' || user.societyId !== listing.societyId) throw new ApiError('Merchandise listing unavailable.')
+      if (!message.trim()) throw new ApiError('Write an email message first.')
+      const orders = (d.orders ?? []).filter((order) => order.listingId === listingId && order.buyerEmail)
+      orders.forEach((order) => email(d, order.buyerEmail!, `Update about ${listing.title}`, message.trim()))
+      return orders.length
+    })),
     markPickupReady: (userId: string, orderId: string) => run(() => mutate((d) => {
       const user = getUser(d, userId)
       const order = d.orders?.find((entry) => entry.id === orderId)
@@ -429,7 +455,7 @@ export const api = {
       order.pickupReadyAt = nowIso()
       email(d, order.buyerEmail ?? '', 'Your merchandise is ready for pickup', `Order ${order.id}: ${listing.title} is ready. Contact ${listing.contact || listing.organizerName} for pickup arrangements.`)
     })),
-    pay: (id: string, listingId: string, audience: Order['audience'], quantity: number, tierIndex: number, expectedTotal: number, buyerEmail: string) => run(() => mutate((d) => {
+    pay: (id: string, listingId: string, audience: Order['audience'], quantity: number, tierIndex: number, expectedTotal: number, buyerEmail: string, answers: Record<string, string> = {}) => run(() => mutate((d) => {
       const existing = d.orders?.find((order) => order.id === id)
       if (existing) return existing
       const listing = d.events.find((event) => event.id === listingId && event.published)
@@ -438,6 +464,7 @@ export const api = {
       if (audience !== 'campus' && audience !== 'outside') throw new ApiError('Select an attendee type.')
       let price: number
       if (listing.merchandise) {
+        for (const question of listing.merchandise.questions ?? []) if (question.required && !answers[question.id]?.trim()) throw new ApiError(`Answer required: ${question.label}`)
         const sold = (d.orders ?? []).filter((order) => order.listingId === listing.id).reduce((sum, order) => sum + order.quantity, 0)
         if (quantity > listing.merchandise.stock - sold) throw new ApiError('There is insufficient stock for this order.')
         price = listing.merchandise.price
@@ -451,7 +478,7 @@ export const api = {
       }
       const cents = Math.round(price * 100) * quantity
       if (!Number.isSafeInteger(cents) || cents / 100 !== expectedTotal) throw new ApiError('The checkout total has changed. Review the order and try again.')
-      const order: Order = { id, listingId, audience, quantity, total: cents / 100, buyerEmail, split: paymentSplit(cents / 100, listing.payment?.commissionRate ?? 0), tierIndex: listing.merchandise ? undefined : tierIndex }
+      const order: Order = { id, listingId, audience, quantity, total: cents / 100, buyerEmail, answers: listing.merchandise ? answers : undefined, split: paymentSplit(cents / 100, listing.payment?.commissionRate ?? 0), tierIndex: listing.merchandise ? undefined : tierIndex }
       d.orders ??= []
       d.orders.push(order)
       return order

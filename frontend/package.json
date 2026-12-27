@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:mongo": "vite --mode mongo",
+    "dev:postgres": "vite --mode postgres",
+    "dev:mongo": "vite --mode postgres",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit"

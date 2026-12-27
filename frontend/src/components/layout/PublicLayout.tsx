@@ -23,7 +23,6 @@ function Nav() {
   const loc = useLocation()
   useEffect(() => { setOpen(false) }, [loc.pathname])
   useEffect(() => { const f = () => setScrolled(window.scrollY > 12); f(); window.addEventListener('scroll', f, { passive: true }); return () => window.removeEventListener('scroll', f) }, [])
-  const organizeTo = user?.role === 'society' ? '/dashboard/society/requests/new' : '/login'
   return (
     <header className={cn('sticky top-0 z-50 transition-all duration-300', scrolled ? 'border-b border-line bg-bg/90 backdrop-blur-md' : 'bg-bg')}>
       <div className="container-x flex h-[72px] items-center justify-between gap-6">
@@ -39,8 +38,7 @@ function Nav() {
           <button onClick={() => setSearch(true)} aria-label="Search events" className="grid size-10 place-items-center rounded-full hover:bg-bg-2"><Search className="size-[18px]" /></button>
           {user
             ? <Link to={dashboardPath(user.role)} className="hidden px-3 text-sm font-medium hover:underline sm:block">Dashboard</Link>
-            : <Link to="/login" className="hidden px-3 text-sm font-medium hover:underline sm:block">Login</Link>}
-          <LinkButton to={organizeTo} variant="outline" size="sm" className="max-md:hidden">Organize an Event</LinkButton>
+            : <Link to="/login" className="hidden px-3 text-sm font-medium hover:underline sm:block">Staff login</Link>}
           <button onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="grid size-10 place-items-center rounded-full hover:bg-bg-2 lg:hidden"><Menu className="size-5" /></button>
         </div>
       </div>
@@ -55,8 +53,7 @@ function Nav() {
                 {LINKS.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => cn('flex items-center justify-between border-b border-line py-4 font-display text-3xl font-medium tracking-tight', isActive && 'text-maroon')}>{l.label}<ArrowUpRight className="size-5 opacity-40" /></NavLink>)}
               </nav>
               <div className="mt-auto grid gap-3 pt-8">
-                {user ? <LinkButton to={dashboardPath(user.role)} variant="light">Go to dashboard</LinkButton> : <LinkButton to="/login" variant="light">Login</LinkButton>}
-                <LinkButton to={organizeTo}>Organize an Event</LinkButton>
+                {user ? <LinkButton to={dashboardPath(user.role)} variant="light">Go to dashboard</LinkButton> : <LinkButton to="/login" variant="light">Staff login</LinkButton>}
               </div>
             </motion.aside>
           </motion.div>

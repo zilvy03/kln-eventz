@@ -15,8 +15,8 @@ async function start() {
   try { await initializeDB() }
   catch (error) {
     root.render(<main className="container-x space-y-4 py-16">
-      <h1 className="text-2xl font-semibold">MongoDB demo workspace unavailable</h1>
-      <p role="alert">{(error as Error).message} Start MongoDB and the local Spring Boot backend, then try again.</p>
+      <h1 className="text-2xl font-semibold">PostgreSQL demo workspace unavailable</h1>
+      <p role="alert">{(error as Error).message} Start PostgreSQL and the local Spring Boot backend, then try again.</p>
       <button type="button" className="rounded-full bg-maroon px-5 py-2 text-white" onClick={() => void start()}>Try again</button>
     </main>)
     return

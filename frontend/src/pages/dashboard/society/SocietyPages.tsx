@@ -1,20 +1,22 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Download, Eye, FilePlus2, GitBranch, Pencil, RotateCcw, Search, Trash2, Undo2 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { api, venueState, type DayState } from '@/services/api'
-import { Badge, Button, Card, Dialog, EmptyState, LinkButton, Notice, PageHeader, Stat, StatusBadge, TextArea, TextField } from '@/components/common/ui'
+import { Badge, Button, Card, Check, Dialog, EmptyState, LinkButton, Notice, PageHeader, SelectField, Stat, StatusBadge, TextArea, TextField } from '@/components/common/ui'
 import { DataTable, SocietyLogo, useToast } from '@/components/common/misc'
 import { ProgressBar, Timeline } from '@/components/approvals/Timeline'
 import { MonthGrid } from '@/components/calendar/MonthGrid'
-import { downloadPermissionRecord } from '@/components/dashboard/shared'
+import { downloadPermissionRecord } from '@/pages/dashboard/shared'
 import { currentStageLabel, wantsPublicPost } from '@/utils/workflow'
 import { formatDate, formatDateTime, parts, relativeTime, todayColombo, toIso, daysInMonth, formatTime, monthName } from '@/utils/date'
 import { cn } from '@/utils/cn'
 import { compress } from '@/utils/image'
-import type { EventRequest, ListingCopy } from '@/types'
+import type { EventRequest, ListingCopy, MerchandiseQuestion } from '@/types'
 import { STATUS_META } from '@/data/constants'
+
+const EDIT_QUESTION_TYPES = [['short', '✏️ Short answer'], ['paragraph', '📝 Paragraph'], ['multiple', '🔘 Multiple choice'], ['checkboxes', '☑️ Checkboxes'], ['dropdown', '🔽 Dropdown'], ['file', '📎 File upload'], ['scale', '🎚️ Linear scale'], ['rating', '⭐ Rating'], ['date', '📅 Date'], ['time', '🕒 Time']] as const
 
 function useMine() {
   const { user, society, db } = useAuth()
@@ -186,61 +188,82 @@ export function VenueAvailability({ admin }: { admin?: boolean }) {
 export function PublishedEvents() {
   const { user, society, db, reqs } = useMine()
   const toast = useToast()
-  const [busy, setBusy] = useState<string>()
-  const [editing, setEditing] = useState<EventRequest>()
   if (!user) return null
-  const act = async (id: string, action: () => Promise<unknown>, message: string) => {
-    setBusy(id)
-    try { await action(); toast(message) }
-    catch (error) { toast((error as Error).message, 'err') }
-    finally { setBusy(undefined) }
-  }
   const pub = db.events.filter((e) => e.societyId === society?.id && e.published)
   const waiting = reqs.filter((r) => r.status === 'APPROVED')
-  const orders = (db.orders ?? []).flatMap((order) => {
-    const listing = db.events.find((event) => event.id === order.listingId && event.societyId === society?.id && event.merchandise)
-    return listing ? [{ order, listing }] : []
-  })
   return (
-    <div><PageHeader title="Approved & published" subtitle="Publish approved events and merchandise, and manage pickup for your orders." />
+    <div><PageHeader title="Approved & published" subtitle="Publish and manage your events and merchandise." />
       {waiting.length > 0 && <Card title="Approved applications" className="mb-6">
         <ul className="divide-y divide-line">{waiting.map((request) => <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div><p className="font-semibold">{(wantsPublicPost(request.form) && request.form.publicTitle) || request.form.title}</p><p className="text-sm text-ink-2">{request.form.merchandise ? 'Merchandise' : 'Event'} · {request.id}</p></div>
           {request.publication === 'UNPUBLISHED_BY_ADMIN' ? <Badge>Unpublished by admin</Badge> : request.cancelRequested ? <Badge>Cancellation requested</Badge> :
-            wantsPublicPost(request.form) ? <Button size="sm" variant="maroon" disabled={!!busy} onClick={() => setEditing(request)}>Edit & publish</Button> : <Badge>Private event</Badge>}
-        </li>)}</ul>
-      </Card>}
-      {orders.length > 0 && <Card title="Merchandise pickups" className="mb-6">
-        <ul className="divide-y divide-line">{orders.map(({ order, listing }) => <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div><p className="font-semibold">{order.quantity} × {listing.title}</p><p className="text-sm text-ink-2">{order.id}{order.buyerEmail && ` · ${order.buyerEmail}`}</p></div>
-          {order.pickupReadyAt ? <Badge tone="ok">Ready for pickup</Badge> :
-            <Button size="sm" variant="light" loading={busy === order.id} disabled={!!busy} onClick={() => act(order.id, () => api.checkout.markPickupReady(user.id, order.id), 'Pickup marked ready. Demo email created.')}>Mark ready for pickup</Button>}
+            wantsPublicPost(request.form) ? <LinkButton size="sm" variant="maroon" to={`/dashboard/society/published/${request.id}`}>Edit & publish</LinkButton> : <Badge>Private event</Badge>}
         </li>)}</ul>
       </Card>}
       {pub.length ? <ul className="grid gap-4 md:grid-cols-2">{pub.map((event) => {
         const request = reqs.find((entry) => entry.id === event.requestId && entry.status === 'PUBLISHED' && !entry.cancelRequested)
         return <li key={event.id} className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-white p-4">
-          <Link to={event.merchandise ? '/shop' : `/events/${event.id}`} className="flex min-w-0 items-center gap-4 hover:text-maroon">
+          <Link to={request ? `/dashboard/society/published/${request.id}` : (event.merchandise ? '/shop' : `/events/${event.id}`)} className="flex min-w-0 items-center gap-4 hover:text-maroon">
             <img src={event.poster} alt="" className="size-20 shrink-0 rounded bg-bg-2 object-contain" />
             <div><p className="font-display font-semibold">{event.title}</p><p className="text-sm text-ink-2">{event.date ? formatDate(event.date) : event.dateNote}</p><Badge tone="maroon" icon="Globe" className="mt-2">Published</Badge></div>
           </Link>
-          {request && <Button size="sm" variant="light" onClick={() => setEditing(request)}><Pencil className="size-4" />Edit post</Button>}
+          {request && <LinkButton size="sm" variant="light" to={`/dashboard/society/published/${request.id}`}><Pencil className="size-4" />Manage post</LinkButton>}
         </li>
       })}</ul> : <EmptyState icon="Globe" title="Nothing published yet" body="After the Director approves your listing, use Edit & publish to make it public." />}
-      {editing && <EditPostDialog request={editing} userId={user.id} onClose={() => setEditing(undefined)} />}
     </div>
   )
 }
 
-function EditPostDialog({ request, userId, onClose }: { request: EventRequest; userId: string; onClose: () => void }) {
+export function PublishedPostDetail() {
+  const { id = '' } = useParams()
+  const { user, db, reqs } = useMine()
+  const request = reqs.find((item) => item.id === id)
+  const event = db.events.find((item) => item.requestId === id)
+  if (!user || !request || !event) return <EmptyState title="Published post not found" action={<LinkButton to="/dashboard/society/published">Back to published posts</LinkButton>} />
+  return <div><PageHeader title={event.title} subtitle={request.form.merchandise ? 'Merchandise sale management' : 'Published event management'} />
+    <nav className="mb-6 flex gap-2 border-b border-line pb-3"><LinkButton variant="maroon" to={`/dashboard/society/published/${id}`}>Overview</LinkButton><LinkButton variant="light" to={`/dashboard/society/published/${id}/edit`}>Edit published post</LinkButton>{request.form.merchandise && <LinkButton variant="light" to={`/dashboard/society/published/${id}/responses`}>Customer responses</LinkButton>}</nav>
+    <Card title="Published details"><img src={event.poster} alt={event.title} className="mb-4 max-h-64 rounded object-contain" /><p className="font-semibold">{event.title}</p><p className="mt-2 whitespace-pre-wrap text-ink-2">{event.description}</p>{event.merchandise && <div className="mt-4 space-y-1 text-sm"><p>Price: LKR {event.merchandise.price}</p><p>Stock: {event.merchandise.stock}</p><p>Sale ends: {event.merchandise.saleEndsAt ? new Date(event.merchandise.saleEndsAt).toLocaleString() : 'No deadline'}</p><p>Customer response deadline: {event.merchandise.responsesEndAt ? new Date(event.merchandise.responsesEndAt).toLocaleString() : 'No deadline'}</p></div>}</Card>
+  </div>
+}
+
+export function PublishedPostEdit() {
+  const { id = '' } = useParams()
+  const { user, db, reqs } = useMine()
+  const request = reqs.find((item) => item.id === id)
+  const event = db.events.find((item) => item.requestId === id)
+  if (!user || !request || !event) return <EmptyState title="Published post not found" action={<LinkButton to="/dashboard/society/published">Back to published posts</LinkButton>} />
+  return <div><PageHeader title="Edit published post" subtitle={event.title} /><PublishedPostNav id={id} merchandise={!!event.merchandise} active="edit" /><EditPostForm request={request} questions={event.merchandise?.questions} userId={user.id} /></div>
+}
+
+export function PublishedPostResponses() {
+  const { id = '' } = useParams()
+  const { user, db, reqs } = useMine()
+  const request = reqs.find((item) => item.id === id)
+  const event = db.events.find((item) => item.requestId === id)
+  if (!user || !request || !event?.merchandise) return <EmptyState title="Merchandise responses not found" action={<LinkButton to="/dashboard/society/published">Back to published posts</LinkButton>} />
+  const orders = (db.orders ?? []).filter((order) => order.listingId === event.id)
+  const toast = useToast()
+  const [message, setMessage] = useState(event.merchandise.buyerEmailMessage ?? '')
+  const [sending, setSending] = useState(false)
+  return <div><PageHeader title="Customer responses" subtitle={event.title} /><PublishedPostNav id={id} merchandise active="responses" /><Card title={`Responses · ${orders.length} orders`}><p>Response deadline: {event.merchandise.responsesEndAt ? new Date(event.merchandise.responsesEndAt).toLocaleString() : 'No deadline'}</p><div className="my-4 border-y border-line py-4"><TextArea label="Email message to all buyers" value={message} onChange={(e) => setMessage(e.target.value)} /><Button className="mt-3" variant="maroon" loading={sending} onClick={async () => { setSending(true); try { const count = await api.checkout.notifyBuyers(user.id, event.id, message); toast(`Buyer notification queued for ${count} customer(s).`) } catch (error) { toast((error as Error).message, 'err') } finally { setSending(false) } }}>Notify all buyers by email</Button><p className="mt-2 text-xs text-ink-2">Demo mode adds messages to the email outbox; it does not deliver real email.</p></div><div className="space-y-4">{orders.map((order) => <div key={order.id} className="rounded-md border border-line p-4"><p className="font-medium">{order.buyerEmail || 'Buyer email not provided'} · {order.quantity} item(s)</p>{event.merchandise?.questions?.map((question) => <p key={question.id} className="mt-2 text-sm"><b>{question.label}:</b> {String(order.answers?.[question.id] ?? '—')}</p>)}</div>)}</div></Card></div>
+}
+
+function PublishedPostNav({ id, merchandise, active }: { id: string; merchandise: boolean; active: 'overview' | 'edit' | 'responses' }) {
+  return <nav className="mb-6 flex flex-wrap gap-2 border-b border-line pb-3"><LinkButton variant={active === 'overview' ? 'maroon' : 'light'} to={`/dashboard/society/published/${id}`}>Overview</LinkButton><LinkButton variant={active === 'edit' ? 'maroon' : 'light'} to={`/dashboard/society/published/${id}/edit`}>Edit published post</LinkButton>{merchandise && <LinkButton variant={active === 'responses' ? 'maroon' : 'light'} to={`/dashboard/society/published/${id}/responses`}>Responses</LinkButton>}</nav>
+}
+
+function EditPostForm({ request, questions, userId }: { request: EventRequest; questions?: MerchandiseQuestion[]; userId: string }) {
+  const navigate = useNavigate()
   const toast = useToast()
   const [poster, setPoster] = useState(request.form.poster)
   const [reading, setReading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [editQuestions, setEditQuestions] = useState<MerchandiseQuestion[]>(questions ?? request.form.merchandise?.questions ?? [])
   const live = request.status === 'PUBLISHED'
+  const changeQuestion = (index: number, change: Partial<MerchandiseQuestion>) => setEditQuestions((all) => all.map((question, i) => i === index ? { ...question, ...change } : question))
 
-  return <Dialog open wide title={live ? 'Edit published post' : 'Edit & publish post'} onClose={() => { if (!saving && !reading) onClose() }}>
+  return <Card title={live ? 'Edit published post' : 'Edit & publish post'}>
     <form className="space-y-4" onSubmit={async (event) => {
       event.preventDefault()
       if (saving || reading) return
@@ -250,6 +273,12 @@ function EditPostDialog({ request, userId, onClose }: { request: EventRequest; u
         publicDescription: String(data.get('description') ?? ''),
         publicContact: String(data.get('contact') ?? ''),
         poster,
+        merchandiseQuestions: request.form.merchandise ? editQuestions : undefined,
+        afterPurchaseDescription: request.form.merchandise ? String(data.get('afterPurchaseDescription') ?? '') : undefined,
+        afterPurchaseUrl: request.form.merchandise ? String(data.get('afterPurchaseUrl') ?? '') : undefined,
+        saleEndsAt: request.form.merchandise ? String(data.get('saleEndsAt') ?? '') : undefined,
+        responsesEndAt: request.form.merchandise ? String(data.get('responsesEndAt') ?? '') : undefined,
+        buyerEmailMessage: request.form.merchandise ? String(data.get('buyerEmailMessage') ?? '') : undefined,
       }
       setSaving(true)
       setError('')
@@ -257,7 +286,7 @@ function EditPostDialog({ request, userId, onClose }: { request: EventRequest; u
         if (live) await api.events.updatePost(userId, request.id, copy)
         else await api.events.publish(userId, request.id, copy)
         toast(live ? 'Published post updated.' : 'Listing published.')
-        onClose()
+        navigate(`/dashboard/society/published/${request.id}`)
       } catch (failure) {
         setError((failure as Error).message)
       } finally { setSaving(false) }
@@ -265,6 +294,18 @@ function EditPostDialog({ request, userId, onClose }: { request: EventRequest; u
       <TextField name="title" label="Public title" defaultValue={request.form.publicTitle || request.form.title} />
       <TextArea name="description" label="Public description" rows={4} defaultValue={request.form.publicDescription} />
       <TextField name="contact" label="Public contact" defaultValue={request.form.publicContact} />
+      {request.form.merchandise && <section className="space-y-3 rounded-lg border border-line p-4">
+        <div><h3 className="font-display text-lg font-semibold">Shop questions</h3><p className="text-sm text-ink-2">Update what buyers answer before payment.</p></div>
+        {editQuestions.map((question, index) => <div key={question.id} className="space-y-2 rounded-md border border-line p-3">
+          <div className="grid gap-3 sm:grid-cols-[1fr_220px_auto]"><TextField label={`Question ${index + 1}`} value={question.label} onChange={(event) => changeQuestion(index, { label: event.target.value })} /><SelectField label="Answer type" value={question.type} onChange={(event) => changeQuestion(index, { type: event.target.value as MerchandiseQuestion['type'], options: ['multiple', 'checkboxes', 'dropdown'].includes(event.target.value) ? question.options ?? [''] : undefined })}>{EDIT_QUESTION_TYPES.map(([type, label]) => <option key={type} value={type}>{label}</option>)}</SelectField><Button type="button" variant="light" className="self-end" onClick={() => setEditQuestions((all) => all.filter((_, i) => i !== index))}>Remove</Button></div>
+          {['multiple', 'checkboxes', 'dropdown'].includes(question.type) && <div className="space-y-2"><p className="text-sm font-medium">Options</p>{(question.options ?? []).map((option, optionIndex) => <div key={`${question.id}-${optionIndex}`} className="flex gap-2"><TextField label={`Option ${optionIndex + 1}`} value={option} onChange={(event) => { const options = [...(question.options ?? [])]; options[optionIndex] = event.target.value; changeQuestion(index, { options }) }} /><Button type="button" variant="light" onClick={() => changeQuestion(index, { options: (question.options ?? []).filter((_, i) => i !== optionIndex) })}>Remove</Button></div>)}<Button type="button" variant="light" onClick={() => changeQuestion(index, { options: [...(question.options ?? []), ''] })}>Add option</Button></div>}
+          <Check checked={question.required} onChange={(event) => changeQuestion(index, { required: event.target.checked })} label="Required" />
+        </div>)}
+        <Button type="button" variant="light" onClick={() => setEditQuestions((all) => [...all, { id: `q-${Date.now()}`, label: '', type: 'short', required: true }])}>Add question</Button>
+        <div className="border-t border-line pt-3"><h3 className="font-display text-lg font-semibold">Deadlines</h3><TextField name="saleEndsAt" label="Sale ends at" type="datetime-local" defaultValue={request.form.merchandise.saleEndsAt?.slice(0, 16)} /><TextField name="responsesEndAt" label="Customer response deadline" type="datetime-local" defaultValue={request.form.merchandise.responsesEndAt?.slice(0, 16)} /></div>
+        <div className="border-t border-line pt-3"><h3 className="font-display text-lg font-semibold">Notify customers</h3><TextArea name="buyerEmailMessage" label="Email message to buyers" defaultValue={request.form.merchandise.buyerEmailMessage} /></div>
+        <div className="border-t border-line pt-3"><h3 className="font-display text-lg font-semibold">After-purchase message</h3><p className="mb-3 text-sm text-ink-2">Shown to the buyer after checkout completes.</p><TextArea name="afterPurchaseDescription" label="Description" defaultValue={request.form.merchandise.afterPurchaseDescription} /><TextField name="afterPurchaseUrl" label="Link URL" type="url" placeholder="https://..." defaultValue={request.form.merchandise.afterPurchaseUrl} /></div>
+      </section>}
       {poster && <img src={poster.dataUrl} alt="Current post image" className="max-h-40 rounded-md bg-bg-2 object-contain" />}
       <TextField label={poster ? 'Replace post image' : 'Upload post image'} type="file" accept="image/*" disabled={reading || saving} onChange={async (event) => {
         const file = event.target.files?.[0]
@@ -278,11 +319,11 @@ function EditPostDialog({ request, userId, onClose }: { request: EventRequest; u
       }} />
       {error && <Notice tone="err">{error}</Notice>}
       <div className="flex justify-end gap-3">
-        <Button variant="ghost" disabled={saving || reading} onClick={onClose}>Cancel</Button>
+        <LinkButton to={`/dashboard/society/published/${request.id}`} variant="ghost" className={saving || reading ? 'pointer-events-none opacity-50' : undefined}>Cancel</LinkButton>
         <Button type="submit" variant="maroon" loading={saving} disabled={reading}>{live ? 'Save changes' : 'Save & publish'}</Button>
       </div>
     </form>
-  </Dialog>
+  </Card>
 }
 
 export function SocietyProfile() {

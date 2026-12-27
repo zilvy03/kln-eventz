@@ -3,10 +3,10 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useAuth } from '@/hooks/useAuth'
 import { Card, EmptyState, PageHeader, Stat, StatusBadge, LinkButton } from '@/components/common/ui'
 import { DataTable } from '@/components/common/misc'
-import { PendingTable } from '@/pages/officer/OfficerPages'
+import { PendingTable } from '@/pages/dashboard/officer/OfficerPages'
 import { isAssignedTo } from '@/utils/workflow'
 import { formatDate, relativeTime, todayColombo } from '@/utils/date'
-import { reportData } from '@/components/dashboard/Reports'
+import { reportData } from '@/pages/dashboard/Reports'
 import type { EventRequest } from '@/types'
 
 export function DirectorOverview() {

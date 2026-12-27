@@ -17,24 +17,24 @@ function workspaceKey() {
 function updateRevision(response: Response) {
   const header = response.headers.get(REVISION_HEADER)
   const next = Number(header)
-  if (!header || !Number.isSafeInteger(next) || next < 1) throw new Error('MongoDB workspace returned an invalid revision.')
+  if (!header || !Number.isSafeInteger(next) || next < 1) throw new Error('PostgreSQL workspace returned an invalid revision.')
   revision = next
 }
 
-export async function readMongoWorkspace(): Promise<DB | undefined> {
+export async function readWorkspace(): Promise<DB | undefined> {
   const response = await fetch(ENDPOINT, {
     headers: { 'X-Demo-Workspace': workspaceKey() },
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
   })
   if (response.status === 404) { revision = 0; return undefined }
-  if (!response.ok) throw new Error('Could not load the demo workspace from MongoDB.')
+  if (!response.ok) throw new Error('Could not load the demo workspace from PostgreSQL.')
   const snapshot = await response.json() as DB
   updateRevision(response)
   return snapshot
 }
 
-export async function writeMongoWorkspace(snapshot: DB) {
+export async function writeWorkspace(snapshot: DB) {
   const response = await fetch(ENDPOINT, {
     method: 'PUT',
     headers: {
@@ -46,8 +46,8 @@ export async function writeMongoWorkspace(snapshot: DB) {
     signal: AbortSignal.timeout(10000),
   })
   if (response.status === 409) return false
-  if (response.status === 413) throw new Error('The MongoDB demo workspace exceeds 12 MB. Use smaller attachments.')
-  if (!response.ok) throw new Error('Could not save the demo workspace to MongoDB. Check the backend connection and try again.')
+  if (response.status === 413) throw new Error('The PostgreSQL demo workspace exceeds 12 MB. Use smaller attachments.')
+  if (!response.ok) throw new Error('Could not save the demo workspace to PostgreSQL. Check the backend connection and try again.')
   updateRevision(response)
   return true
 }

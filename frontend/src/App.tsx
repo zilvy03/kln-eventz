@@ -7,9 +7,9 @@ import { DevTools } from '@/components/layout/DevTools'
 import { DEV_TOOLS } from '@/services/config'
 import { ToastProvider } from '@/components/common/misc'
 import HomePage from '@/pages/public/HomePage'
-import ExplorePage from '@/pages/public/ExplorePage'
-import EventDetailPage from '@/pages/public/EventDetailPage'
-import CalendarPage from '@/pages/public/CalendarPage'
+import ExplorePage from '@/pages/public/events/ExplorePage'
+import EventDetailPage from '@/pages/public/events/EventDetailPage'
+import CalendarPage from '@/pages/public/events/CalendarPage'
 import { SocietiesPage, SocietyProfilePage } from '@/pages/public/SocietiesPages'
 import AboutPage from '@/pages/public/AboutPage'
 import { ShopPage, CheckoutPage } from '@/pages/public/ShopPage'
@@ -17,21 +17,21 @@ import { ActivatePage, ForgotPasswordPage, LoginPage, ResetPasswordPage, Session
 import { Suspense, lazy } from 'react'
 import { Skeleton } from '@/components/common/ui'
 const pick = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as React.ComponentType<any> })))
-const RegisterSocietyPage = lazy(() => import('@/pages/admin/RegisterSocietyPage'))
-const soc = () => import('@/pages/society/SocietyPages')
-const MyRequests = pick(soc, 'MyRequests'), PublishedEvents = pick(soc, 'PublishedEvents'), Representatives = pick(soc, 'Representatives'), SocietyOverview = pick(soc, 'SocietyOverview'), SocietyProfile = pick(soc, 'SocietyProfile'), TrackingDetail = pick(soc, 'TrackingDetail'), TrackingIndex = pick(soc, 'TrackingIndex'), VenueAvailability = pick(soc, 'VenueAvailability')
-const RequestWizard = lazy(() => import('@/pages/society/RequestWizard'))
-const MerchandiseRequest = lazy(() => import('@/pages/society/MerchandiseRequest'))
-const VenueInventoryPage = lazy(() => import('@/pages/officer/VenueInventoryPage'))
-const off = () => import('@/pages/officer/OfficerPages')
+const RegisterSocietyPage = lazy(() => import('@/pages/dashboard/admin/RegisterSocietyPage'))
+const soc = () => import('@/pages/dashboard/society/SocietyPages')
+const MyRequests = pick(soc, 'MyRequests'), PublishedEvents = pick(soc, 'PublishedEvents'), PublishedPostDetail = pick(soc, 'PublishedPostDetail'), PublishedPostEdit = pick(soc, 'PublishedPostEdit'), PublishedPostResponses = pick(soc, 'PublishedPostResponses'), Representatives = pick(soc, 'Representatives'), SocietyOverview = pick(soc, 'SocietyOverview'), SocietyProfile = pick(soc, 'SocietyProfile'), TrackingDetail = pick(soc, 'TrackingDetail'), TrackingIndex = pick(soc, 'TrackingIndex'), VenueAvailability = pick(soc, 'VenueAvailability')
+const RequestWizard = lazy(() => import('@/pages/dashboard/society/RequestWizard'))
+const MerchandiseRequest = lazy(() => import('@/pages/dashboard/society/MerchandiseRequest'))
+const VenueInventoryPage = lazy(() => import('@/pages/dashboard/officer/VenueInventoryPage'))
+const off = () => import('@/pages/dashboard/officer/OfficerPages')
 const OfficerOverview = pick(off, 'OfficerOverview'), OfficerPending = pick(off, 'OfficerPending'), OfficerReviewed = pick(off, 'OfficerReviewed')
-const dir = () => import('@/pages/director/DirectorPages')
+const dir = () => import('@/pages/dashboard/director/DirectorPages')
 const DirectorList = pick(dir, 'DirectorList'), DirectorOverview = pick(dir, 'DirectorOverview'), DirectorQueue = pick(dir, 'DirectorQueue')
-const adm = () => import('@/pages/admin/AdminPages')
+const adm = () => import('@/pages/dashboard/admin/AdminPages')
 const AdminAudit = pick(adm, 'AdminAudit'), AdminCategories = pick(adm, 'AdminCategories'), AdminEvents = pick(adm, 'AdminEvents'), AdminOverview = pick(adm, 'AdminOverview'), AdminRepresentatives = pick(adm, 'AdminRepresentatives'), AdminSettings = pick(adm, 'AdminSettings'), AdminSocieties = pick(adm, 'AdminSocieties'), AdminUsers = pick(adm, 'AdminUsers'), AdminVenues = pick(adm, 'AdminVenues'), AdminWorkflow = pick(adm, 'AdminWorkflow')
-const sh = () => import('@/components/dashboard/shared')
+const sh = () => import('@/pages/dashboard/shared')
 const NotificationsPage = pick(sh, 'NotificationsPage'), ProfilePage = pick(sh, 'ProfilePage'), SettingsPage = pick(sh, 'SettingsPage')
-const ReportsPage = pick(() => import('@/components/dashboard/Reports'), 'ReportsPage')
+const ReportsPage = pick(() => import('@/pages/dashboard/Reports'), 'ReportsPage')
 const ReviewWorkspace = pick(() => import('@/components/approvals/ReviewWorkspace'), 'ReviewWorkspace')
 import { EmptyState, LinkButton } from '@/components/common/ui'
 
@@ -72,7 +72,7 @@ export default function App() {
           <Route path="unauthorized" element={<UnauthorizedPage />} />
           <Route path="session-expired" element={<SessionExpiredPage />} />
 
-          <Route path="dashboard" element={<Navigate to="/login" replace />} />
+          <Route path="dashboard" element={<Navigate to="/" replace />} />
           <Route path="dashboard/society" element={<DashboardLayout role="society" />}>
             <Route index element={<SocietyOverview />} />
             <Route path="requests" element={<MyRequests />} />
@@ -83,6 +83,9 @@ export default function App() {
             <Route path="tracking" element={<TrackingIndex />} />
             <Route path="venues" element={<VenueAvailability />} />
             <Route path="published" element={<PublishedEvents />} />
+            <Route path="published/:id" element={<PublishedPostDetail />} />
+            <Route path="published/:id/edit" element={<PublishedPostEdit />} />
+            <Route path="published/:id/responses" element={<PublishedPostResponses />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="profile" element={<SocietyProfile />} />
             <Route path="representatives" element={<Representatives />} />

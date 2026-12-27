@@ -126,7 +126,7 @@ export function DashboardLayout({ role }: { role: Role }) {
   const SidebarBody = ({ compact }: { compact: boolean }) => (
     <div className="flex h-full flex-col">
       <div className={cn('flex h-[72px] items-center border-b border-white/10 px-5', compact && 'justify-center px-0')}>
-        <Link to="/" aria-label="Public website"><span className={compact ? 'grid size-9 place-items-center rounded-[10px] bg-maroon font-display text-sm font-bold text-bg' : ''}>{compact ? 'KE' : <Logo light />}</span></Link>
+        <span aria-label="Kelaniya Events"><span className={compact ? 'grid size-9 place-items-center rounded-[10px] bg-maroon font-display text-sm font-bold text-bg' : ''}>{compact ? 'KE' : <Logo light />}</span></span>
       </div>
       <nav aria-label="Dashboard" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
         {items.map((i) => (

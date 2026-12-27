@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Button, Card, EmptyState, LinkButton, Notice, PageHeader, SelectField, TextField } from '@/components/common/ui'
+import { Button, Card, Check, EmptyState, LinkButton, Notice, PageHeader, SelectField, TextArea, TextField } from '@/components/common/ui'
 import { Poster } from '@/components/common/misc'
 import { api, paymentSplit } from '@/services/api'
 import { useDB } from '@/services/store'
@@ -9,7 +9,7 @@ import { uid } from '@/utils/cn'
 
 export function ShopPage() {
   const db = useDB()
-  const items = db.events.filter((listing) => listing.published && listing.merchandise)
+  const items = db.events.filter((listing) => listing.published && listing.merchandise && (!listing.merchandise.saleEndsAt || listing.merchandise.saleEndsAt > new Date().toISOString()))
   return <div className="container-x py-14">
     <PageHeader title="University merchandise" subtitle="Shop approved university-logo items from campus societies." />
     {items.length === 0 && <EmptyState icon="Inbox" title="No merchandise available yet" />}
@@ -36,10 +36,11 @@ export function CheckoutPage() {
 
 function Checkout({ id }: { id?: string }) {
   const db = useDB()
-  const listing = db.events.find((event) => event.id === id && event.published)
+  const listing = db.events.find((event) => event.id === id && event.published && (!event.merchandise?.saleEndsAt || event.merchandise.saleEndsAt > new Date().toISOString()))
   const [audience, setAudience] = useState<Order['audience']>('outside')
   const [tierIndex, setTierIndex] = useState(0)
   const [buyerEmail, setBuyerEmail] = useState('')
+  const [answers, setAnswers] = useState<Record<string, string>>({})
   const [quantity, setQuantity] = useState('1')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -59,6 +60,8 @@ function Checkout({ id }: { id?: string }) {
     {order ? <Card title={item ? 'Demo purchase complete' : 'Demo tickets booked'}>
       <p>Order reference {order.id}</p><p className="my-3">{order.quantity} × {listing?.title ?? 'Order'} · LKR {order.total.toLocaleString()}</p>
       {item && <p className="mb-4 text-sm text-ink-2">When the society marks this order ready, the demo creates a pickup email for {order.buyerEmail || 'the buyer'}.</p>}
+      {item?.afterPurchaseDescription && <p className="mb-3 whitespace-pre-wrap">{item.afterPurchaseDescription}</p>}
+      {item?.afterPurchaseUrl && <p className="mb-4"><a className="font-medium text-maroon underline" href={item.afterPurchaseUrl} target="_blank" rel="noreferrer">Open society link</a></p>}
       {order.split && <p className="mb-4 text-sm">Society payout LKR {order.split.society.toFixed(2)} · Admin commission LKR {order.split.commission.toFixed(2)}</p>}
       <LinkButton to={back}>Done</LinkButton>
     </Card> : !available ? <EmptyState icon="Inbox" title="Checkout unavailable" body={listing?.ticketFormat === 'PRINTED' ? 'Printed tickets are sold directly by the society. See the event page for purchase details.' : undefined} action={<LinkButton to={back}>Go back</LinkButton>} /> :
@@ -67,7 +70,7 @@ function Checkout({ id }: { id?: string }) {
         if (busy || !listing) return
         setError('')
         setBusy(true)
-        try { setOrder(await api.checkout.pay(orderId, listing.id, audience, count, tierIndex, total, buyerEmail)) }
+        try { setOrder(await api.checkout.pay(orderId, listing.id, audience, count, tierIndex, total, buyerEmail, answers)) }
         catch (failure) { setError((failure as Error).message) }
         finally { setBusy(false) }
       }}>
@@ -82,12 +85,14 @@ function Checkout({ id }: { id?: string }) {
           </SelectField>
         </>}
         {item && <TextField label="Email for pickup updates" type="email" value={buyerEmail} onChange={(event) => setBuyerEmail(event.target.value)} hint="Use a demo email address." />}
+        {item?.questions?.map((question) => <div key={question.id}>
+          {question.type === 'paragraph' ? <TextArea label={question.label} required={question.required} value={answers[question.id] ?? ''} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} /> :
+          ['multiple', 'dropdown'].includes(question.type) ? <SelectField label={question.label} required={question.required} value={answers[question.id] ?? ''} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))}><option value="">Choose an option</option>{question.options?.map((option) => <option key={option}>{option}</option>)}</SelectField> :
+          question.type === 'checkboxes' ? <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">{question.label}{question.required ? ' *' : ''}</legend>{question.options?.map((option) => <Check key={option} label={option} checked={(answers[question.id] ?? '').split('|').includes(option)} onChange={(event) => setAnswers((current) => { const selected = new Set((current[question.id] ?? '').split('|').filter(Boolean)); event.target.checked ? selected.add(option) : selected.delete(option); return { ...current, [question.id]: [...selected].join('|') } })} />)}</fieldset> :
+          <TextField label={question.label} type={question.type === 'date' || question.type === 'time' ? question.type : question.type === 'file' ? 'file' : question.type === 'scale' || question.type === 'rating' ? 'number' : 'text'} min={question.type === 'scale' || question.type === 'rating' ? 1 : undefined} max={question.type === 'scale' ? 10 : question.type === 'rating' ? 5 : undefined} required={question.required} value={question.type === 'file' ? undefined : answers[question.id] ?? ''} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} />}
+        </div>)}
         <TextField label="Quantity" type="number" min={1} step={1} required value={quantity} onChange={(event) => setQuantity(event.target.value)} />
         <p className="text-lg font-semibold">Total LKR {total.toLocaleString()}</p>
-        <dl className="grid grid-cols-[1fr_auto] gap-y-2 border-t border-line pt-4 text-sm">
-          <dt>Society payout · {listing.organizerName}</dt><dd>LKR {split.society.toFixed(2)}</dd>
-          <dt>Admin commission ({listing.payment?.commissionRate ?? 0}%)</dt><dd>LKR {split.commission.toFixed(2)}</dd>
-        </dl>
         {error && <Notice tone="err">{error}</Notice>}
         <div className="flex gap-3"><Button type="submit" variant="maroon" loading={busy} disabled={!item && listing.allowOutside === false && audience === 'outside'}>Confirm demo {total === 0 ? 'order' : 'payment'}</Button><LinkButton to={back} variant="light">Back</LinkButton></div>
       </form></Card>}

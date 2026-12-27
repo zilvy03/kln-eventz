@@ -43,7 +43,6 @@ function Hero({ events }: { events: PublicEvent[] }) {
               </motion.p>
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85, duration: 0.8 }} className="mt-8 flex flex-wrap gap-3">
                 <LinkButton to="/events" size="lg">Explore Events<ArrowRight className="size-4" /></LinkButton>
-                <LinkButton to="/login" variant="outline" size="lg">Organize an Event</LinkButton>
               </motion.div>
             </div>
             <a href="#featured" className="hidden items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-ink-2 lg:flex" aria-label="Scroll to featured events">
@@ -241,24 +240,6 @@ function Societies() {
   )
 }
 
-function OrganizerCta() {
-  return (
-    <section className="container-x pb-4">
-      <Reveal>
-        <div className="relative overflow-hidden rounded-lg bg-ink px-6 py-16 text-bg md:px-16 md:py-28">
-          <p className="eyebrow !text-gold">For organizers</p>
-          <h2 className="mt-5 max-w-4xl font-display text-h1 font-bold uppercase leading-[0.9] tracking-[-0.04em]">Have an idea?<br /><span className="font-serif font-normal normal-case italic tracking-normal text-gold">Make it happen.</span></h2>
-          <p className="mt-8 max-w-xl text-lg text-bg/70">Bring your next university event to life with a simpler, smarter event approval process.</p>
-          <div className="mt-10 flex flex-wrap gap-3">
-            <LinkButton to="/login" variant="outline" size="lg" className="!border-bg/50 !text-bg hover:!bg-bg hover:!text-ink">Organize an Event</LinkButton>
-          </div>
-          <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 select-none font-display text-[22rem] font-bold leading-none text-white/[0.04]">01</span>
-        </div>
-      </Reveal>
-    </section>
-  )
-}
-
 export default function HomePage() {
   const db = useDB()
   const events = useMemo(() => publishedEvents(db), [db])
@@ -275,7 +256,6 @@ export default function HomePage() {
       <Categories counts={counts} />
       <CalendarPreview events={events} />
       <Societies />
-      <OrganizerCta />
     </>
   )
 }

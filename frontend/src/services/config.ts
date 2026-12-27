@@ -5,7 +5,7 @@
  */
 export const API_MODE = (import.meta.env.VITE_API_MODE as string | undefined) ?? 'mock'
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8080/api'
-export const MONGO_STORAGE = import.meta.env.MODE === 'mongo'
+export const DATABASE_STORAGE = import.meta.env.MODE === 'postgres'
 export const DEV_TOOLS = (import.meta.env.VITE_ENABLE_DEV_TOOLS as string | undefined) === 'true'
 
 /** Endpoint map — integration points for the Spring Boot backend. */

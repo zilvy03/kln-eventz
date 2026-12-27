@@ -100,7 +100,9 @@ export interface EventCategory { id: string; label: string; icon: string }
 
 export type TicketFormat = 'ELECTRONIC' | 'PRINTED' | 'BOTH'
 export interface TicketTier { name: string; price: number; currency: 'LKR'; outsidePrice?: number }
-export interface Merchandise { price: number; stock: number }
+export type UploadFileKind = 'document' | 'presentation' | 'spreadsheet' | 'drawing' | 'pdf' | 'image' | 'video' | 'audio'
+export interface MerchandiseQuestion { id: string; label: string; type: 'short' | 'paragraph' | 'multiple' | 'checkboxes' | 'dropdown' | 'file' | 'scale' | 'rating' | 'date' | 'time'; required: boolean; options?: string[]; allowedFileTypes?: UploadFileKind[]; maxFiles?: number; maxFileSizeMb?: number }
+export interface Merchandise { price: number; stock: number; questions?: MerchandiseQuestion[]; afterPurchaseDescription?: string; afterPurchaseUrl?: string; saleEndsAt?: string; responsesEndAt?: string; buyerEmailMessage?: string }
 export interface AcademicSupervisor { name: string; mobile: string }
 export interface Order {
   id: string
@@ -110,6 +112,7 @@ export interface Order {
   quantity: number
   total: number
   buyerEmail?: string
+  answers?: Record<string, string | string[]>
   split?: PaymentSplit
   pickupReadyAt?: string
 }
@@ -211,7 +214,7 @@ export interface RequestForm {
   declaration: boolean
 }
 
-export type ListingCopy = Pick<RequestForm, 'publicTitle' | 'publicDescription' | 'publicContact' | 'poster'>
+export type ListingCopy = Pick<RequestForm, 'publicTitle' | 'publicDescription' | 'publicContact' | 'poster'> & { merchandiseQuestions?: MerchandiseQuestion[]; afterPurchaseDescription?: string; afterPurchaseUrl?: string; saleEndsAt?: string; responsesEndAt?: string; buyerEmailMessage?: string }
 
 export interface StageInstance {
   id: string

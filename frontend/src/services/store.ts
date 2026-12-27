@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import type { DB } from '@/types'
 import { DB_VERSION, seedDB } from '@/data/seed'
-import { MONGO_STORAGE } from './config'
-import { readMongoWorkspace, writeMongoWorkspace } from './mongoWorkspace'
+import { DATABASE_STORAGE } from './config'
+import { readWorkspace, writeWorkspace } from './workspace'
 
 /**
- * Demo workspace stored locally or in MongoDB, depending on the selected mode.
+ * Demo workspace stored locally or in PostgreSQL, depending on the selected mode.
  * Use fictional passwords and account references.
  */
 const KEY = 'kln-demo-db'
@@ -65,26 +65,26 @@ export function getDB() { return db }
 export function persistenceFailed() { return persistFailed }
 
 export async function initializeDB() {
-  if (!MONGO_STORAGE) return
-  const saved = await readMongoWorkspace()
+  if (!DATABASE_STORAGE) return
+  const saved = await readWorkspace()
   if (saved) {
     db = checkedSnapshot(saved)
-  } else if (!(await writeMongoWorkspace(db))) {
-    const created = await readMongoWorkspace()
-    if (!created) throw new Error('Could not open the MongoDB demo workspace.')
+  } else if (!(await writeWorkspace(db))) {
+    const created = await readWorkspace()
+    if (!created) throw new Error('Could not open the PostgreSQL demo workspace.')
     db = checkedSnapshot(created)
   }
 }
 
 function checkedSnapshot(snapshot: DB) {
-  if (snapshot.v !== DB_VERSION && snapshot.v !== 5) throw new Error('This MongoDB demo data version is unsupported.')
+  if (snapshot.v !== DB_VERSION && snapshot.v !== 5) throw new Error('This PostgreSQL demo data version is unsupported.')
   return migrate(snapshot)
 }
 
 let pendingWrite: Promise<unknown> = Promise.resolve()
 
 export function mutate<T>(fn: (d: DB) => T): Promise<T> {
-  if (!MONGO_STORAGE) {
+  if (!DATABASE_STORAGE) {
     try {
       const next = structuredClone(db)
       const result = fn(next)
@@ -98,8 +98,8 @@ export function mutate<T>(fn: (d: DB) => T): Promise<T> {
   const operation = pendingWrite.then(async () => {
     const next = structuredClone(db)
     const result = fn(next)
-    if (!(await writeMongoWorkspace(next))) {
-      const latest = await readMongoWorkspace()
+    if (!(await writeWorkspace(next))) {
+      const latest = await readWorkspace()
       if (latest) {
         db = checkedSnapshot(latest)
         listeners.forEach((listener) => listener())
