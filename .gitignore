@@ -47,3 +47,7 @@ hs_err_pid*
 ._*
 Thumbs.db
 Desktop.ini
+
+build/
+dist/
+/ref.zip

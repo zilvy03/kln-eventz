@@ -187,6 +187,10 @@ After steps 1–3, run `npm.cmd --prefix frontend run dev` on Windows or `npm --
 | Workspace unavailable | Check the Spring Boot terminal and database status. Vite forwards `/api/demo` to port 18080. If you override `BACKEND_PORT`, set it in both terminals. |
 | A teammate’s data is missing | Each developer has a local database and each browser profile has its own workspace key. Git shares code, not database contents. |
 
+## Member 03 operations API
+
+The separate venue, reservation, publication and shop endpoints from [Member 03](backend/MEMBER03.md) use MongoDB. Start MongoDB locally on port 27017 or set MONGODB_URI in the backend terminal for these endpoints. Docker Compose starts PostgreSQL only. The React demo continues to use the PostgreSQL workspace or browser storage. Vite proxies all /api routes to Spring Boot.
+
 ## Configuration
 
 | Setting | Default | Purpose |
